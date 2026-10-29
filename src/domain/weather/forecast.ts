@@ -12,10 +12,38 @@ import {
 const OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast";
 const KNMI_MODEL = "knmi_harmonie_arome_netherlands";
 const FETCH_TIMEOUT_MS = 8_000;
+/** Small grace so AbortController can win first; race still caps wall clock. */
+const FETCH_WALL_GRACE_MS = 250;
 const STALE_MAX_AGE_MS = 3_600_000;
 
 // Last good forecast per home, in process memory. Lost on restart (accepted).
 const lastGood = new Map<string, { compact: ForecastCompact; fetchedAt: string; fetchedMs: number }>();
+
+function timeoutError(): Error {
+  const err = new Error("timeout");
+  err.name = "TimeoutError";
+  return err;
+}
+
+/**
+ * Bound a promise by wall clock. AbortSignal alone does not help when undici
+ * stalls (or a custom fetchImpl ignores the signal) — Promise.race always does.
+ */
+export function withWallClock<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(timeoutError()), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
 
 async function fetchOpenMeteo(
   home: HomeLocation,
@@ -39,20 +67,39 @@ async function fetchOpenMeteo(
     "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum",
   );
   url.searchParams.set("hourly", "temperature_2m,precipitation,weather_code");
+
+  const controller = new AbortController();
+  const abortTimer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
-    const response = await fetchImpl(url, {
-      cache: "no-store",
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-    if (!response.ok) return `HTTP ${response.status}`;
-    const data = (await response.json()) as unknown;
+    // One wall clock for headers + body. AbortSignal alone can miss stalled
+    // bodies / signal-ignoring waits; Promise.race always returns.
+    const data = await withWallClock(
+      (async () => {
+        const response = await fetchImpl(url, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (!response.ok) {
+          const httpErr = new Error(`HTTP ${response.status}`);
+          httpErr.name = "HttpStatusError";
+          throw httpErr;
+        }
+        return (await response.json()) as unknown;
+      })(),
+      FETCH_TIMEOUT_MS + FETCH_WALL_GRACE_MS,
+    );
     if (typeof data !== "object" || data === null || Array.isArray(data)) return "bad response";
     return data as Record<string, unknown>;
   } catch (err) {
     const name = err instanceof Error ? err.name : "";
+    if (name === "HttpStatusError" && err instanceof Error) {
+      return err.message; // "HTTP 502" etc.
+    }
     if (name === "TimeoutError" || name === "AbortError") return "timeout";
     if (name === "SyntaxError") return "bad response";
     return "network";
+  } finally {
+    clearTimeout(abortTimer);
   }
 }
 

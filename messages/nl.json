@@ -376,6 +376,16 @@
         "snowShowers": "Sneeuwbuien",
         "thunderstorm": "Onweer"
       }
+    },
+    "countdown": {
+      "title": "Binnenkort",
+      "empty": "Niets op de kalender in de komende twee weken.",
+      "today": "Vandaag",
+      "oneDay": "1 dag",
+      "days": "{count} dagen",
+      "openCalendar": "Open kalender",
+      "untitled": "(geen titel)",
+      "stale": "Sommige kalenderfeeds moeten worden gesynchroniseerd."
     }
   },
   "shopping": {

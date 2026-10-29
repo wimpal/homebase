@@ -376,6 +376,16 @@
         "snowShowers": "Snow showers",
         "thunderstorm": "Thunderstorm"
       }
+    },
+    "countdown": {
+      "title": "Coming up",
+      "empty": "Nothing on the calendar in the next two weeks.",
+      "today": "Today",
+      "oneDay": "1 day",
+      "days": "{count} days",
+      "openCalendar": "Open calendar",
+      "untitled": "(no title)",
+      "stale": "Some calendar feeds need a sync."
     }
   },
   "shopping": {

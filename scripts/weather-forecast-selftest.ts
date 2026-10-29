@@ -4,6 +4,7 @@
  *
  * Ported from Mimir tests/test_weather.py SAMPLE_RAW + day-part cases (T-153).
  */
+import { withWallClock } from "../src/domain/weather/forecast";
 import {
   buildDayParts,
   forecastPayload,
@@ -143,4 +144,25 @@ assert(empty.current.temperature_c === null, "W8 null temp key present");
 assert(empty.today === null, "W8 today null");
 assert(Object.keys(empty.day_parts).length === 0, "W8 empty day_parts");
 
-console.log("OK: weather forecast selftest");
+// W9 — wall clock bounds a never-resolving promise (AbortSignal alone cannot)
+async function assertWallClock() {
+  const t0 = Date.now();
+  let rejected = false;
+  try {
+    await withWallClock(new Promise<never>(() => {}), 400);
+  } catch (err) {
+    rejected = err instanceof Error && err.name === "TimeoutError";
+  }
+  const ms = Date.now() - t0;
+  assert(rejected, "W9 TimeoutError");
+  assert(ms >= 350 && ms < 1500, `W9 wall ~400ms, got ${ms}`);
+}
+
+assertWallClock()
+  .then(() => {
+    console.log("OK: weather forecast selftest");
+  })
+  .catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });

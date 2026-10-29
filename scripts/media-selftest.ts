@@ -20,6 +20,13 @@ import {
   waitForUniqueTvSession,
 } from "../src/domain/media/sessions";
 import {
+  clampSeekTicks,
+  pickChapterSeekTicks,
+  resolveControlCommand,
+  sessionLooksAlive,
+  TICKS_PER_SECOND,
+} from "../src/domain/media/control";
+import {
   resolveStatsWindow,
   shapeStats,
 } from "../src/domain/media/stats";
@@ -388,6 +395,65 @@ async function main() {
     assert(row!.overview === null, "L2: overview null");
   }
   assert(libraryFilmRow({ Name: "No id" }) === null, "L3: missing id → null");
+
+  // --- T-154 control resolver / helpers (offline; enum = spike passers) ---
+  {
+    const pause = resolveControlCommand("pause", { positionTicks: 0, chapters: [] });
+    assert(!isDomainError(pause) && pause.command === "Pause", "P1: pause→Pause");
+    const resume = resolveControlCommand("resume", { positionTicks: 0, chapters: [] });
+    assert(!isDomainError(resume) && resume.command === "Unpause", "P2: resume→Unpause");
+    const stop = resolveControlCommand("stop", { positionTicks: 0, chapters: [] });
+    assert(!isDomainError(stop) && stop.command === "Stop", "P3: stop→Stop");
+    const next = resolveControlCommand("next_episode", { positionTicks: 0, chapters: [] });
+    assert(!isDomainError(next) && next.command === "NextTrack", "P4: next_episode→NextTrack");
+  }
+  {
+    const chapters = [
+      { StartPositionTicks: 0 },
+      { StartPositionTicks: 100 * TICKS_PER_SECOND },
+      { StartPositionTicks: 200 * TICKS_PER_SECOND },
+    ];
+    assert(
+      pickChapterSeekTicks(chapters, 150 * TICKS_PER_SECOND, "previous") ===
+        100 * TICKS_PER_SECOND,
+      "P5: previous chapter helper",
+    );
+    assert(
+      pickChapterSeekTicks(chapters, 150 * TICKS_PER_SECOND, "next") ===
+        200 * TICKS_PER_SECOND,
+      "P6: next chapter helper",
+    );
+    assert(pickChapterSeekTicks([], 10, "next") === null, "P7: no markers");
+    assert(clampSeekTicks(-5) === 0, "P8: clamp negative");
+    assert(
+      clampSeekTicks(50 * TICKS_PER_SECOND, 20 * TICKS_PER_SECOND) ===
+        20 * TICKS_PER_SECOND,
+      "P9: clamp to runtime",
+    );
+  }
+  {
+    const now = new Date("2026-10-27T12:00:00Z");
+    assert(
+      sessionLooksAlive(
+        { LastActivityDate: "2026-10-27T11:59:30Z" },
+        now,
+        120_000,
+      ),
+      "P10: fresh LastActivityDate alive",
+    );
+    assert(
+      !sessionLooksAlive(
+        { LastActivityDate: "2026-10-27T11:50:00Z" },
+        now,
+        120_000,
+      ),
+      "P11: stale LastActivityDate dead",
+    );
+    assert(
+      sessionLooksAlive({}, now, 120_000),
+      "P12: missing dates → alive (provisional)",
+    );
+  }
 
   console.log("OK: media selftest");
 }

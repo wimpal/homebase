@@ -33,6 +33,7 @@
     "network:ssap-selftest": "tsx scripts/network-ssap-selftest.ts",
     "protocols:cinema-selftest": "tsx scripts/protocols-cinema-selftest.ts",
     "media:selftest": "tsx scripts/media-selftest.ts",
+    "media:control-spike": "tsx scripts/media-control-spike.ts",
     "household:geo-backfill": "tsx scripts/backfill-household-geo.ts",
     "recipes:backfill-steps": "tsx scripts/backfill-recipe-steps.ts",
     "household:id": "tsx scripts/print-household-id.ts",

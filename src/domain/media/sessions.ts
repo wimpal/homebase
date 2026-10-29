@@ -77,3 +77,30 @@ export async function playItems(
   }
   return true;
 }
+
+/** POST Sessions/{id}/Playing/{PlaystateCommand}. 204 ≠ TV obeyed — callers must watch. */
+export async function sendPlaystateCommand(
+  config: JellyfinConfig,
+  sessionId: string,
+  command: string,
+  seekPositionTicks?: number,
+): Promise<true | DomainError> {
+  const params: Record<string, string | number | boolean | undefined> = {};
+  if (seekPositionTicks !== undefined) {
+    params.seekPositionTicks = seekPositionTicks;
+  }
+  const res = await jellyfinRequest(
+    config,
+    "POST",
+    `Sessions/${encodeURIComponent(sessionId)}/Playing/${encodeURIComponent(command)}`,
+    params,
+  );
+  if (isDomainError(res)) return res;
+  if (res.status === 404) {
+    return DomainError.unavailable(
+      "The Jellyfin session on the TV went away.",
+      "no_tv_session",
+    );
+  }
+  return true;
+}

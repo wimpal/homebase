@@ -23,6 +23,11 @@ import {
   agendaTimeLabel,
   formatAgendaScheduleLine,
 } from "../src/domain/calendar/agenda-format";
+import {
+  EVENT_COUNTDOWN_SOFT_CAP,
+  feedSeriesKey,
+  mapAgendaToCountdownItems,
+} from "../src/domain/calendar/countdown";
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg);
@@ -328,6 +333,150 @@ assert(addMonthsKey("2026-01", -1) === "2025-12", "year back-roll");
   assert(
     zonedDateTimeToInstant("2026-10-05T09:00", "Not/AZone") === null,
     "unknown timezone rejected",
+  );
+}
+
+
+// --- T-100 event countdown mapper (pure) ------------------------------------
+{
+  assert(
+    feedSeriesKey("sub1", "uid-weekly:2026-10-30T09:00:00.000Z") ===
+      "sub1:uid-weekly",
+    "feedSeriesKey: collapses uid:iso to uid",
+  );
+  assert(
+    feedSeriesKey(
+      "sub1",
+      "2026-10-30T09:00:00.000Z:Standup",
+    ).endsWith(":2026-10-30T09:00:00.000Z:Standup"),
+    "feedSeriesKey: no-uid fallback stays unique",
+  );
+  assert(
+    feedSeriesKey(
+      "sub1",
+      "2026-10-30T09:00:00.000Z-weird:2026-11-06T09:00:00.000Z",
+    ) === "sub1:2026-10-30T09:00:00.000Z-weird",
+    "feedSeriesKey: date-like UID still collapses on trailing iso",
+  );
+
+  const today = "2026-10-29";
+  const end = "2026-11-12";
+  const tz = "Europe/Amsterdam";
+  const base = {
+    all_day: false,
+    calendar_name: AGENDA_NATIVE_CALENDAR_NAME,
+    calendar_color: AGENDA_NATIVE_CALENDAR_COLOR,
+  } as const;
+
+  const todayEvent = {
+    ...base,
+    source: "event" as const,
+    id: "e-today",
+    title: "Today thing",
+    start: "2026-10-29T08:00:00.000Z",
+  };
+  const futureEvent = {
+    ...base,
+    source: "event" as const,
+    id: "e-future",
+    title: "Five days out",
+    start: "2026-11-03T10:00:00.000Z",
+  };
+  const pastStart = {
+    ...base,
+    source: "event" as const,
+    id: "e-past",
+    title: "Started yesterday",
+    start: "2026-10-28T10:00:00.000Z",
+    end: "2026-11-05T10:00:00.000Z",
+  };
+  const feedA1 = {
+    ...base,
+    source: "feed" as const,
+    id: "f1",
+    title: "Weekly call",
+    start: "2026-10-30T08:00:00.000Z",
+    calendar_name: "Work",
+  };
+  const feedA2 = {
+    ...base,
+    source: "feed" as const,
+    id: "f2",
+    title: "Weekly call",
+    start: "2026-11-06T08:00:00.000Z",
+    calendar_name: "Work",
+  };
+  const allDay = {
+    ...base,
+    source: "event" as const,
+    id: "e-allday",
+    title: "Holiday",
+    start: "2026-11-01T00:00:00.000Z",
+    all_day: true,
+  };
+
+  const series = new Map([
+    ["f1", feedSeriesKey("sub1", "uid-weekly:2026-10-30T08:00:00.000Z")],
+    ["f2", feedSeriesKey("sub1", "uid-weekly:2026-11-06T08:00:00.000Z")],
+  ]);
+  assert(
+    series.get("f1") === series.get("f2"),
+    "fixture series keys share the same uid",
+  );
+
+  const rows = mapAgendaToCountdownItems(
+    [pastStart, feedA2, futureEvent, feedA1, todayEvent, allDay],
+    { today, end, timeZone: tz, feedSeriesById: series },
+  );
+  assert(
+    !rows.some((row) => row.id === "e-past"),
+    "countdown: multi-day with start before today is excluded",
+  );
+  assert(
+    rows.some((row) => row.id === "e-today" && row.daysUntil === 0),
+    "countdown: today is included as 0",
+  );
+  assert(
+    rows.some((row) => row.id === "e-future" && row.daysUntil === 5),
+    "countdown: future event daysUntil",
+  );
+  assert(
+    rows.filter((row) => row.title === "Weekly call").length === 1,
+    "countdown: recurring feed series collapsed to next occurrence",
+  );
+  assert(
+    rows.find((row) => row.title === "Weekly call")?.id === "f1",
+    "countdown: keeps earliest occurrence in the series",
+  );
+  assert(
+    rows.some((row) => row.id === "e-allday" && row.daysUntil === 3),
+    "countdown: all-day uses UTC date key",
+  );
+  assert(
+    rows[0].daysUntil <= rows[rows.length - 1].daysUntil,
+    "countdown: sorted soonest first",
+  );
+
+  const many = Array.from({ length: EVENT_COUNTDOWN_SOFT_CAP + 5 }, (_, i) => {
+    const day = 29 + i;
+    const month = day <= 31 ? "10" : "11";
+    const dom = day <= 31 ? day : day - 31;
+    return {
+      ...base,
+      source: "event" as const,
+      id: `e-${i}`,
+      title: `Event ${i}`,
+      start: `2026-${month}-${String(dom).padStart(2, "0")}T12:00:00.000Z`,
+    };
+  });
+  const capped = mapAgendaToCountdownItems(many, {
+    today,
+    end,
+    timeZone: tz,
+  });
+  assert(
+    capped.length === EVENT_COUNTDOWN_SOFT_CAP,
+    `countdown: soft cap ${EVENT_COUNTDOWN_SOFT_CAP}, got ${capped.length}`,
   );
 }
 

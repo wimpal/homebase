@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { TodayTile } from "@/components/dashboard/TodayTile";
 import { HomeFeed } from "@/components/dashboard/HomeFeed";
+import { ComingUp } from "@/components/dashboard/ComingUp";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getNotifications } from "@/core/notifications/service";
 import { requireHousehold } from "@/core/auth/session";
@@ -17,12 +18,35 @@ import { ModuleId } from "@prisma/client";
 import { getDinnerForDate, todayKey } from "@/domain/meal-plan";
 import { getLocalSunsetHhMm, parseLatLon } from "@/domain/automations";
 import { getCurrentWeather } from "@/domain/weather";
+import {
+  getEventCountdown,
+  type EventCountdown,
+} from "@/domain/calendar";
+import { isDomainError } from "@/domain/error";
+
+/** Isolate optional countdown so a calendar failure cannot break the dashboard. */
+async function loadEventCountdown(
+  householdId: string,
+  now: Date,
+): Promise<EventCountdown | null> {
+  try {
+    const result = await getEventCountdown(householdId, now);
+    if (isDomainError(result)) return null;
+    return result;
+  } catch {
+    return null;
+  }
+}
 
 export default async function DashboardPage() {
   const { householdId } = await requireHousehold();
   const inventoryEnabled = await isModuleEnabled(
     householdId,
     ModuleId.INVENTORY,
+  );
+  const calendarEnabled = await isModuleEnabled(
+    householdId,
+    ModuleId.CALENDAR,
   );
   const [notifications, todos, lowStock, household, mealPlanEnabled] =
     await Promise.all([
@@ -44,7 +68,7 @@ export default async function DashboardPage() {
   const coords = parseLatLon(household?.latitude, household?.longitude);
   const now = new Date();
 
-  const [dinner, sunsetResult, weatherResult] = await Promise.all([
+  const [dinner, sunsetResult, weatherResult, countdown] = await Promise.all([
     mealPlanEnabled
       ? getDinnerForDate(householdId, todayKey(timezone, now))
       : Promise.resolve(null),
@@ -64,6 +88,9 @@ export default async function DashboardPage() {
           lon: coords.lon,
           timezone,
         })
+      : Promise.resolve(null),
+    calendarEnabled
+      ? loadEventCountdown(householdId, now)
       : Promise.resolve(null),
   ]);
 
@@ -87,6 +114,10 @@ export default async function DashboardPage() {
           <HomeFeed notifications={notifications} />
         </div>
       </div>
+
+      {countdown ? (
+        <ComingUp items={countdown.items} stale={countdown.stale} />
+      ) : null}
 
       <div className={`grid gap-6 ${inventoryEnabled ? "md:grid-cols-2" : ""}`}>
         <Card className="flex flex-col">

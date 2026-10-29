@@ -322,6 +322,7 @@ async function main() {
     "homebase.lights.party_mode",
     "homebase.lights.set_state",
     "homebase.media.continue_watching",
+    "homebase.media.control",
     "homebase.media.find",
     "homebase.media.library",
     "homebase.media.pick_episode",

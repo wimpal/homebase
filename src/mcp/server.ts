@@ -45,9 +45,12 @@ import {
   removeNote,
 } from "@/domain/notes";
 import {
+  MEDIA_CONTROL_ACTIONS,
+  controlPlaybackOnTv,
   findMedia,
   getContinueWatching,
   getMediaStats,
+  isMediaControlAction,
   pickEpisodeForSeries,
   playOnTv,
   readLibraryPage,
@@ -920,6 +923,34 @@ export function createMcpServer(householdId: string): McpServer {
         deviceId: device_id,
         itemId: item_id,
         wakeIfNeeded: Boolean(wake_if_needed),
+      });
+      if (isDomainError(result)) return toolError(result);
+      return toolJson(result);
+    },
+  );
+
+  // Never wakes. Experimental — action enum shrinks to live-spike passers (T-154).
+  server.registerTool(
+    "homebase.media.control",
+    {
+      description:
+        "Pause, resume, short seek, chapter skip, next episode, or stop whatever is already playing on a paired LG webOS TV. Never wakes the TV. Experimental: only spike-proven actions. No confirmation needed.",
+      inputSchema: {
+        device_id: z.string().describe("Network device id (tv_capable) from devices.list"),
+        action: z
+          .enum(MEDIA_CONTROL_ACTIONS)
+          .describe("Playback control; enum shrinks to spike passers"),
+      },
+    },
+    async ({ device_id, action }) => {
+      if (!isMediaControlAction(action)) {
+        return toolError(
+          DomainError.invalidInput(`Unknown action: ${action}`, "invalid_action"),
+        );
+      }
+      const result = await controlPlaybackOnTv(householdId, {
+        deviceId: device_id,
+        action,
       });
       if (isDomainError(result)) return toolError(result);
       return toolJson(result);
