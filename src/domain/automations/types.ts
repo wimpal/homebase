@@ -42,6 +42,8 @@ export interface LightAutomationDto {
   triggerKind: LightAutomationTriggerKind;
   timeLocal: string | null;
   daysOfWeek: number[];
+  /** SCHEDULE + on only: auto-off HH:MM (earlier than timeLocal = next morning). */
+  offTimeLocal: string | null;
   timezone: string;
   /** Optional active window start HH:MM; both null = all day. */
   activeFromLocal: string | null;
@@ -81,6 +83,8 @@ export interface AutomationWriteInput {
   timeLocal?: string | null;
   /** Required non-empty for SCHEDULE; empty for SENSOR_EDGE. */
   daysOfWeek?: number[];
+  /** SCHEDULE + on only. Optional auto-off HH:MM; null/omit = none. */
+  offTimeLocal?: string | null;
   timezone?: string;
   /** Optional active window start HH:MM; both null/omit = all day. */
   activeFromLocal?: string | null;
@@ -131,6 +135,8 @@ export interface ApplyAutomationOptions {
    * Ignored when the rule is not toggle.
    */
   forceOn?: boolean;
+  /** Auto-off slot (SCHEDULE offTimeLocal): turn every target off, no levels. */
+  autoOff?: boolean;
 }
 
 export function normalizeToggleSession(

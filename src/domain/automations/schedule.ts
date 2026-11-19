@@ -1,7 +1,7 @@
 import { ModuleId } from "@prisma/client";
 import { prisma } from "@/core/db";
 import { isDomainError } from "@/domain/error";
-import { isWithinActiveWindow } from "./active-window";
+import { isAutoOffDay, isWithinActiveWindow } from "./active-window";
 import { applyAutomationAction } from "./apply";
 import { AUTOMATION_TIMEZONE_V1 } from "./types";
 
@@ -85,6 +85,24 @@ export async function claimAutomationSlot(
   return updated.count === 1;
 }
 
+/** Like claimAutomationSlot, on the separate auto-off slot column. */
+export async function claimAutomationOffSlot(
+  householdId: string,
+  id: string,
+  slot: string,
+): Promise<boolean> {
+  const updated = await prisma.lightAutomation.updateMany({
+    where: {
+      id,
+      householdId,
+      enabled: true,
+      OR: [{ lastOffFiredSlot: null }, { lastOffFiredSlot: { not: slot } }],
+    },
+    data: { lastOffFiredSlot: slot },
+  });
+  return updated.count === 1;
+}
+
 export type EvaluateLightAutomationsResult = {
   matched: number;
   claimed: number;
@@ -129,6 +147,7 @@ export async function evaluateLightAutomations(
         id: true,
         timeLocal: true,
         daysOfWeek: true,
+        offTimeLocal: true,
         timezone: true,
         activeFromLocal: true,
         activeUntilLocal: true,
@@ -139,6 +158,33 @@ export async function evaluateLightAutomations(
       if (!rule.timeLocal) continue;
       const timeZone = rule.timezone || AUTOMATION_TIMEZONE_V1;
       const local = getLocalScheduleParts(now, timeZone);
+
+      // Auto-off ignores the active window: lights that went on must go off.
+      if (
+        rule.offTimeLocal === local.timeLocal &&
+        isAutoOffDay(
+          rule.timeLocal,
+          rule.offTimeLocal,
+          rule.daysOfWeek,
+          local.isoWeekday,
+        )
+      ) {
+        result.matched += 1;
+        const slot = slotKey(local.dateKey, local.timeLocal);
+        if (await claimAutomationOffSlot(household.id, rule.id, slot)) {
+          result.claimed += 1;
+          const applied = await applyAutomationAction(household.id, rule.id, {
+            autoOff: true,
+          });
+          if (isDomainError(applied) || applied.failed === applied.attempted) {
+            result.failed += 1;
+          } else {
+            result.applied += 1;
+          }
+        }
+        continue;
+      }
+
       if (rule.timeLocal !== local.timeLocal) continue;
       if (!rule.daysOfWeek.includes(local.isoWeekday)) continue;
       if (

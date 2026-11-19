@@ -26,6 +26,7 @@ export type ValidatedAutomationWrite = {
   triggerKind: LightAutomationTriggerKind;
   timeLocal: string | null;
   daysOfWeek: number[];
+  offTimeLocal: string | null;
   timezone: string;
   activeFromLocal: string | null;
   activeUntilLocal: string | null;
@@ -249,6 +250,7 @@ export async function validateAutomationWrite(
       triggerKind,
       timeLocal: null,
       daysOfWeek: [],
+      offTimeLocal: null,
       timezone,
       activeFromLocal: activeWindow.activeFromLocal,
       activeUntilLocal: activeWindow.activeUntilLocal,
@@ -317,6 +319,7 @@ export async function validateAutomationWrite(
       triggerKind,
       timeLocal: null,
       daysOfWeek: [],
+      offTimeLocal: null,
       timezone,
       activeFromLocal: activeWindow.activeFromLocal,
       activeUntilLocal: activeWindow.activeUntilLocal,
@@ -378,12 +381,35 @@ export async function validateAutomationWrite(
     minutesBeforeSunset = raw;
   }
 
+  // Auto-off: only meaningful for a rule that turns lights on.
+  const offRaw = input.offTimeLocal?.trim() ?? "";
+  let offTimeLocal: string | null = null;
+  if (offRaw) {
+    if (!on) {
+      return DomainError.invalidInput(
+        "offTimeLocal can only be set when the automation turns lights on.",
+      );
+    }
+    if (!TIME_LOCAL_RE.test(offRaw)) {
+      return DomainError.invalidInput(
+        "offTimeLocal must be HH:MM in 24-hour form (e.g. 01:00).",
+      );
+    }
+    if (offRaw === timeLocal) {
+      return DomainError.invalidInput(
+        "offTimeLocal must differ from timeLocal.",
+      );
+    }
+    offTimeLocal = offRaw;
+  }
+
   return {
     name,
     enabled: input.enabled ?? true,
     triggerKind: "SCHEDULE",
     timeLocal,
     daysOfWeek,
+    offTimeLocal,
     timezone,
     activeFromLocal: activeWindow.activeFromLocal,
     activeUntilLocal: activeWindow.activeUntilLocal,

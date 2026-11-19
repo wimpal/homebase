@@ -23,6 +23,7 @@
     "automations:bilresa-demo": "tsx scripts/ensure-bilresa-demo-automation.ts",
     "automations:sunset-smoke": "tsx scripts/automations-sunset-smoke.ts",
     "automations:active-window-selftest": "tsx scripts/active-window-selftest.ts",
+    "automations:auto-off-selftest": "tsx scripts/auto-off-selftest.ts",
     "network:scan-selftest": "tsx scripts/network-scan-selftest.ts",
     "meal-plan:selftest": "tsx scripts/meal-plan-selftest.ts",
     "calendar:selftest": "tsx scripts/calendar-ics-selftest.ts",

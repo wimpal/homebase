@@ -19,3 +19,19 @@ export function isWithinActiveWindow(
   // Overnight wrap: active from `from` through midnight, or from midnight through `until`.
   return nowLocal >= from || nowLocal <= until;
 }
+
+/**
+ * Does a SCHEDULE rule's auto-off fire on this local ISO weekday?
+ * Off later than on = same day; off at or before on (e.g. on 21:00, off 01:00)
+ * = the morning after an on-day.
+ */
+export function isAutoOffDay(
+  timeLocal: string,
+  offTimeLocal: string,
+  daysOfWeek: number[],
+  isoWeekday: number,
+): boolean {
+  if (offTimeLocal > timeLocal) return daysOfWeek.includes(isoWeekday);
+  const previous = isoWeekday === 1 ? 7 : isoWeekday - 1;
+  return daysOfWeek.includes(previous);
+}

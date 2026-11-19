@@ -57,7 +57,8 @@ export async function applyAutomationAction(
       : {}),
   };
 
-  const buttonFlip = row.toggle && row.triggerKind === "BUTTON";
+  const autoOff = options.autoOff === true;
+  const buttonFlip = !autoOff && row.toggle && row.triggerKind === "BUTTON";
   let onStates: Map<string, boolean | null> | null = null;
   if (buttonFlip) {
     const states = await listDirigeraLightOnStates();
@@ -84,7 +85,10 @@ export async function applyAutomationAction(
     let desiredOn = row.on;
     let optionsForWrite = stateOptions;
 
-    if (buttonFlip && onStates) {
+    if (autoOff) {
+      desiredOn = false;
+      optionsForWrite = {};
+    } else if (buttonFlip && onStates) {
       const current = onStates.get(target.dirigeraDeviceId);
       desiredOn = current !== true;
       lastDesiredOn = desiredOn;
@@ -119,7 +123,9 @@ export async function applyAutomationAction(
   if (attempted === 0) {
     lastRunResult = "skipped:no_targets";
   } else if (failed === 0) {
-    if (buttonFlip) {
+    if (autoOff) {
+      lastRunResult = "ok:auto_off";
+    } else if (buttonFlip) {
       lastRunResult =
         lastDesiredOn === false ? "ok:button_flip_off" : "ok:button_flip_on";
     } else if (row.toggle) {

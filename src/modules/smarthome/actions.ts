@@ -184,6 +184,7 @@ export type AutomationListItem = {
   triggerKind: "SCHEDULE" | "SENSOR_EDGE" | "BUTTON";
   timeLocal: string | null;
   daysOfWeek: number[];
+  offTimeLocal: string | null;
   activeFromLocal: string | null;
   activeUntilLocal: string | null;
   sensorDirigeraDeviceId: string | null;
@@ -217,6 +218,7 @@ function toAutomationListItem(row: LightAutomationDto): AutomationListItem {
     triggerKind: row.triggerKind,
     timeLocal: row.timeLocal,
     daysOfWeek: row.daysOfWeek,
+    offTimeLocal: row.offTimeLocal,
     activeFromLocal: row.activeFromLocal,
     activeUntilLocal: row.activeUntilLocal,
     sensorDirigeraDeviceId: row.sensorDirigeraDeviceId,
@@ -251,6 +253,8 @@ function parseAutomationWriteInput(formData: FormData) {
 
   const timeRaw = String(formData.get("timeLocal") ?? "").trim();
   const timeLocal = timeRaw.length >= 5 ? timeRaw.slice(0, 5) : timeRaw;
+  const offTimeRaw = String(formData.get("offTimeLocal") ?? "").trim();
+  const offTimeLocal = offTimeRaw ? offTimeRaw.slice(0, 5) : null;
 
   const daysOfWeek = formData
     .getAll("daysOfWeek")
@@ -336,6 +340,8 @@ function parseAutomationWriteInput(formData: FormData) {
     triggerKind,
     timeLocal,
     daysOfWeek,
+    // Off-time only applies to "turn on" rules; drop it when action is off.
+    offTimeLocal: on ? offTimeLocal : null,
     activeFromLocal,
     activeUntilLocal,
     sensorDirigeraDeviceId: null,

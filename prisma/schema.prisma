@@ -1125,6 +1125,11 @@ model LightAutomation {
   timeLocal       String?
   /// ISO weekdays: 1=Mon … 7=Sun. Empty for SENSOR_EDGE.
   daysOfWeek      Int[]
+  /// Optional auto-off "HH:MM" (SCHEDULE + on only). Earlier than timeLocal =
+  /// next morning (e.g. on 21:00, off 01:00). Not moved by Sunset link.
+  offTimeLocal     String?
+  /// Local slot key claimed before the auto-off write (separate from lastFiredSlot).
+  lastOffFiredSlot String?
   timezone        String   @default("Europe/Amsterdam")
 
   /// Optional active window "HH:MM" (local). Both null = all day.

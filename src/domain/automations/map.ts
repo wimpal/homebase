@@ -12,6 +12,7 @@ export function mapAutomation(row: Row): LightAutomationDto {
     triggerKind: row.triggerKind,
     timeLocal: row.timeLocal,
     daysOfWeek: [...row.daysOfWeek],
+    offTimeLocal: row.offTimeLocal,
     timezone: row.timezone,
     activeFromLocal: row.activeFromLocal,
     activeUntilLocal: row.activeUntilLocal,

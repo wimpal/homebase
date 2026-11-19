@@ -206,6 +206,18 @@ function AutomationFormFields({
               </div>
             </>
           ) : null}
+          {action === "on" ? (
+            <div className="grid gap-2 md:col-span-2">
+              <Label htmlFor={`${idPrefix}-off-time`}>{t("offTime")}</Label>
+              <Input
+                id={`${idPrefix}-off-time`}
+                name="offTimeLocal"
+                type="time"
+                defaultValue={defaults?.offTimeLocal ?? undefined}
+              />
+              <p className="text-xs text-muted-foreground">{t("offTimeHint")}</p>
+            </div>
+          ) : null}
           <div className="md:col-span-2">
             <Label>{t("days")}</Label>
             <div className="mt-2 flex flex-wrap gap-3">
@@ -542,6 +554,9 @@ export function AutomationsPanel({
       base = `${base} · ${t("sunsetLinkSummary", {
         minutes: rule.minutesBeforeSunset ?? 0,
       })}`;
+    }
+    if (rule.on && rule.offTimeLocal) {
+      base = `${base} · ${t("offTimeSummary", { time: rule.offTimeLocal })}`;
     }
     return activeHours ? `${base} · ${activeHours}` : base;
   }
