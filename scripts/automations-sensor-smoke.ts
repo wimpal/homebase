@@ -21,7 +21,10 @@ import {
   handleSensorEdge,
   setAutomationEnabled,
 } from "../src/domain/automations";
-import { AUTOMATION_TIMEZONE_V1 } from "../src/domain/automations/types";
+import {
+  AUTOMATION_TIMEZONE_V1,
+  SENSOR_SESSION_STALE_MS,
+} from "../src/domain/automations/types";
 import { isDomainError } from "../src/domain/error";
 import {
   listDirigeraEdgeSensors,
@@ -181,6 +184,39 @@ async function main() {
       return;
     }
     console.log("OK: enter Open → on + occupied");
+
+    // 1b) Light switched off by hand, stale session → next open is a new visit
+    const manualOff = await setDirigeraLightState(testDeviceId, false);
+    if (!manualOff.success) {
+      console.error(`FAIL: manual off — ${manualOff.error}`);
+      failed = true;
+      return;
+    }
+    t += SENSOR_SESSION_STALE_MS + 60_000;
+    clearSensorDebounceState();
+    const staleEnter = await handleSensorEdge({
+      sensorId: sensor.id,
+      attribute: sensor.edgeAttribute,
+      polarity: "rising",
+      receivedAt: new Date(t),
+    });
+    if (staleEnter.applied < 1) {
+      console.error("FAIL: stale-session open expected apply on");
+      failed = true;
+      return;
+    }
+    row = await getAutomation(householdId, automationId);
+    if (isDomainError(row) || row.toggleSession !== "occupied") {
+      console.error("FAIL: expected occupied after stale-session re-enter");
+      failed = true;
+      return;
+    }
+    if ((await readIsOn(testDeviceId)) !== true) {
+      console.error("FAIL: light should be on after stale-session re-enter");
+      failed = true;
+      return;
+    }
+    console.log("OK: stale session + manual off → open re-enters (on)");
 
     // 2) Sit close → unchanged
     await sleep(SENSOR_DEBOUNCE_MS + 50);

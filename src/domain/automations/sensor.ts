@@ -12,6 +12,7 @@ import {
   AUTOMATION_TIMEZONE_V1,
   SENSOR_COOLDOWN_MS,
   SENSOR_DEBOUNCE_MS,
+  SENSOR_SESSION_STALE_MS,
   normalizeToggleSession,
   type SensorEdgePolarity,
   type ToggleSession,
@@ -172,6 +173,7 @@ async function claimLeaveOff(
  * leaving+falling → off, idle
  * leaving+rising → stay leaving
  * idle+falling → ignore
+ * stale occupied/leaving + all targets off + rising → treat as idle (new visit)
  *
  * Cooldown only on enter-on writes. Leave-off uses session CAS (no cooldown).
  */
@@ -180,6 +182,8 @@ async function handleToggleLeaveSession(input: {
   ruleId: string;
   targetIds: string[];
   session: ToggleSession;
+  /** Enter claim time — start of the current session. */
+  lastRunAt: Date | null;
   polarity: SensorEdgePolarity;
   receivedAt: Date;
   withinActiveWindow: boolean;
@@ -194,7 +198,36 @@ async function handleToggleLeaveSession(input: {
     withinActiveWindow,
     result,
   } = input;
-  const session = input.session;
+  let session = input.session;
+
+  // Lights switched off by hand (or a missed close) leave the session stuck
+  // in occupied/leaving, so the next open would only advance to leaving/off
+  // and the visitor stays in the dark. Reset to idle when it is stale.
+  if (
+    session !== "idle" &&
+    polarity === "rising" &&
+    input.lastRunAt != null &&
+    receivedAt.getTime() - input.lastRunAt.getTime() > SENSOR_SESSION_STALE_MS
+  ) {
+    const onStates = await listDirigeraLightOnStates();
+    if (isDomainError(onStates)) {
+      result.failed += 1;
+      return;
+    }
+    const allOff =
+      targetIds.length > 0 &&
+      targetIds.every((id) => onStates.get(id) === false);
+    if (allOff) {
+      const reset = await setToggleSession(
+        householdId,
+        ruleId,
+        "idle",
+        "session:reset_stale",
+        session,
+      );
+      if (reset) session = "idle";
+    }
+  }
 
   if (session === "idle" && polarity === "falling") {
     result.skipped += 1;
@@ -406,6 +439,7 @@ export async function handleSensorEdge(input: {
         on: true,
         toggle: true,
         toggleSession: true,
+        lastRunAt: true,
         timezone: true,
         activeFromLocal: true,
         activeUntilLocal: true,
@@ -430,6 +464,7 @@ export async function handleSensorEdge(input: {
           ruleId: rule.id,
           targetIds,
           session: normalizeToggleSession(rule.toggleSession),
+          lastRunAt: rule.lastRunAt,
           polarity: input.polarity,
           receivedAt: input.receivedAt,
           withinActiveWindow,

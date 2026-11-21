@@ -68,6 +68,34 @@ async function seedEdgeMap(): Promise<boolean> {
   return true;
 }
 
+/** sensorId → hub value that disagreed with the observer on the last check. */
+const driftSeen = new Map<string, boolean>();
+
+/**
+ * Compare hub sensor state with what the listener last saw. A mismatch that
+ * persists across two checks (~60s apart, same hub value) means the socket
+ * stopped delivering events. One-check mismatches are ignored: an event may
+ * still be in flight.
+ */
+async function detectMissedEvents(): Promise<boolean> {
+  const sensors = await listDirigeraEdgeSensors();
+  if (isDomainError(sensors)) return false;
+
+  let missed = false;
+  const nextDrift = new Map<string, boolean>();
+  for (const sensor of sensors) {
+    const hub = sensor.edgeValue;
+    if (hub === null) continue;
+    const seen = state.edgeValues.get(sensor.id);
+    if (typeof seen !== "boolean" || seen === hub) continue;
+    if (driftSeen.get(sensor.id) === hub) missed = true;
+    nextDrift.set(sensor.id, hub);
+  }
+  driftSeen.clear();
+  for (const [id, v] of nextDrift) driftSeen.set(id, v);
+  return missed;
+}
+
 function handleRemotePress(listenGeneration: number, updateEvent: Event): void {
   if (
     state.stopping ||
@@ -239,6 +267,19 @@ export async function startSensorObserver(): Promise<void> {
     beginListening(client);
   }
 
+  const recover = async (c: DirigeraClient): Promise<void> => {
+    const seeded = await seedEdgeMap();
+    if (!seeded) return;
+    clearSensorDebounceState();
+    clearButtonDebounceState();
+    driftSeen.clear();
+    stopListening(c);
+    beginListening(c);
+    console.log(
+      `[sensor-observer] recovered generation=${state.generation}`,
+    );
+  };
+
   const recoverTimer = setInterval(() => {
     if (state.stopping || !clientRef) return;
     void (async () => {
@@ -251,19 +292,20 @@ export async function startSensorObserver(): Promise<void> {
             "[sensor-observer] hub health failed — suppressing + restart listen",
           );
           stopListening(c);
+          return;
+        }
+        // HTTP up does not prove the WebSocket still delivers events
+        // (half-open socket: library pings but never checks replies).
+        if (await detectMissedEvents()) {
+          console.error(
+            "[sensor-observer] hub sensor state drifted from observer — events missed, restarting listen",
+          );
+          await recover(c);
         }
         return;
       }
 
-      const seeded = await seedEdgeMap();
-      if (!seeded) return;
-      clearSensorDebounceState();
-      clearButtonDebounceState();
-      stopListening(c);
-      beginListening(c);
-      console.log(
-        `[sensor-observer] recovered generation=${state.generation}`,
-      );
+      await recover(c);
     })();
   }, 60_000);
 

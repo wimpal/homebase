@@ -5,6 +5,12 @@ export const LAST_RUN_RESULT_MAX = 500;
 /** Fixed defaults — not UI knobs. 10s cooldown: door open/close cycles must re-fire soon. */
 export const SENSOR_DEBOUNCE_MS = 2000;
 export const SENSOR_COOLDOWN_MS = 10_000;
+/**
+ * Leave-session: an occupied/leaving session older than this, with every
+ * target light off, is stale (lights switched off by hand or a missed close).
+ * The next open starts a fresh visit instead of being read as "leaving".
+ */
+export const SENSOR_SESSION_STALE_MS = 15 * 60_000;
 
 export const SENSOR_EDGE_ATTRIBUTES = ["isOpen", "isDetected"] as const;
 export type SensorEdgeAttribute = (typeof SENSOR_EDGE_ATTRIBUTES)[number];
