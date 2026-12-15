@@ -9,7 +9,9 @@ import {
 } from "@/domain/automations";
 import { syncCalendarFeeds } from "@/domain/calendar/sync-all";
 import { adjustSunsetLinkedCinemaCutoff } from "@/domain/protocols";
-import { markProductNeeded } from "@/domain/shopping";
+import { isDomainError } from "@/domain/error";
+import { isLowStock, totalQuantity } from "@/domain/inventory/low-stock";
+import { markProductNeeded, resolvePrimaryListId } from "@/domain/shopping";
 import { addDays, isBefore, subMinutes } from "date-fns";
 
 /** Local YYYY-MM-DD for once-per-day dedupe keys (worker container TZ). */
@@ -133,34 +135,44 @@ async function checkLowStock() {
   for (const household of households) {
     if (!(await isModuleEnabled(household.id, ModuleId.INVENTORY))) continue;
 
+    const shoppingOn = await isModuleEnabled(household.id, ModuleId.SHOPPING);
+
     const products = await prisma.product.findMany({
       where: { householdId: household.id },
       include: { stockItems: true },
     });
 
     for (const product of products) {
-      const totalQty = product.stockItems.reduce((s, i) => s + i.quantity, 0);
-      if (totalQty <= product.lowStockAt) {
-        await notify({
-          householdId: household.id,
-          type: NotificationType.LOW_STOCK,
-          title: `Low stock: ${product.name}`,
-          message: `${product.name} has ${totalQty} left (threshold: ${product.lowStockAt})`,
-          link: "/inventory",
-          dedupeKey: `low-stock:${product.id}`,
-        });
+      // Shopping-only products (no stock rows) have no on-hand count.
+      if (!isLowStock(product)) continue;
+      const totalQty = totalQuantity(product);
 
-        const list = await prisma.shoppingList.findFirst({
-          where: { householdId: household.id },
-        });
-        if (list && product.autoAddWhenLowStock) {
-          await markProductNeeded(household.id, {
-            productId: product.id,
-            shopping_list_id: list.id,
-            autoAdded: true,
-          });
-        }
-      }
+      await notify({
+        householdId: household.id,
+        type: NotificationType.LOW_STOCK,
+        title: `Low stock: ${product.name}`,
+        message: `${product.name} has ${totalQty} left (threshold: ${product.lowStockAt})`,
+        link: "/inventory",
+        dedupeKey: `low-stock:${product.id}`,
+      });
+
+      if (!shoppingOn || !product.autoAddWhenLowStock) continue;
+
+      const listId = await resolvePrimaryListId(household.id);
+      if (isDomainError(listId)) continue;
+
+      // Already needed: leave quantity, store and tags as the user set them.
+      const needed = await prisma.shoppingItem.findFirst({
+        where: { shoppingListId: listId, productId: product.id, checked: false },
+        select: { id: true },
+      });
+      if (needed) continue;
+
+      await markProductNeeded(household.id, {
+        productId: product.id,
+        shopping_list_id: listId,
+        autoAdded: true,
+      });
     }
   }
 }

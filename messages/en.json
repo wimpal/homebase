@@ -429,7 +429,25 @@
     "finishTrip": "Finish trip",
     "tripProgress": "{needed} needed · {bought} bought",
     "editProduct": "Edit product",
-    "categoryPlaceholder": "e.g. Dairy"
+    "categoryPlaceholder": "e.g. Dairy",
+    "quantityFor": "Quantity to add",
+    "decrease": "Fewer",
+    "increase": "More",
+    "decreaseNamed": "One fewer {name}",
+    "increaseNamed": "One more {name}",
+    "editItem": "Edit {name}",
+    "needCount": "Need ×{count}",
+    "addNamedCount": "Add “{name}” ×{count}",
+    "removedNamed": "Removed {name}",
+    "boughtNamed": "Bought {name}",
+    "undo": "Undo",
+    "deleteProduct": "Delete product",
+    "confirmDeleteProductNamed": "Delete “{name}” from the catalog? This can’t be undone.",
+    "mergeInto": "Merge into another product",
+    "mergeHint": "For duplicates like “melk halfvol” and “Halfvolle melk”. Stock, barcodes, purchase history, recipe links and the list entry move to the product you pick, then this one is deleted.",
+    "mergeSearch": "Search the product to keep",
+    "mergeNoMatches": "No other product matches.",
+    "confirmMerge": "Merge “{source}” into “{target}”? “{source}” will be deleted. This can’t be undone."
   },
   "inventory": {
     "title": "Inventory",
@@ -1160,6 +1178,21 @@
         "title": "Couldn't update shopping item",
         "why": "That shopping item no longer exists.",
         "fix": "Refresh the shopping list and try again."
+      },
+      "shopping_item_bought": {
+        "title": "Couldn't update item",
+        "why": "This item is already bought.",
+        "fix": "Mark it needed again first, then edit it."
+      },
+      "store_not_found": {
+        "title": "Store not found",
+        "why": "That store no longer exists.",
+        "fix": "Refresh the page and pick an existing store."
+      },
+      "product_merge_same": {
+        "title": "Couldn't merge products",
+        "why": "The same product was picked twice.",
+        "fix": "Pick a different product to merge into."
       },
       "title_required": {
         "title": "Title required",

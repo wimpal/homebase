@@ -26,6 +26,8 @@
     "automations:auto-off-selftest": "tsx scripts/auto-off-selftest.ts",
     "network:scan-selftest": "tsx scripts/network-scan-selftest.ts",
     "meal-plan:selftest": "tsx scripts/meal-plan-selftest.ts",
+    "shopping:selftest": "tsx scripts/shopping-selftest.ts",
+    "shopping:db-selftest": "tsx scripts/shopping-db-selftest.ts",
     "calendar:selftest": "tsx scripts/calendar-ics-selftest.ts",
     "today-tile:selftest": "tsx scripts/today-tile-selftest.ts",
     "weather:forecast-selftest": "tsx scripts/weather-forecast-selftest.ts",

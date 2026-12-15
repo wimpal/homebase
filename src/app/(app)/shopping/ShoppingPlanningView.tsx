@@ -18,14 +18,24 @@ import {
 import {
   addShoppingItem,
   createStore,
-  markItemBought,
   markProductNeededAction,
-  removeShoppingItem,
   deleteStore,
   updateCatalogProductAction,
 } from "@/modules/shopping/actions";
 import type { CatalogProduct } from "@/domain/shopping";
-import { shoppingHref, type ShoppingViewProps } from "./types";
+import {
+  resolveQuickAdd,
+  shoppingHref,
+  type ShoppingNeededItem,
+  type ShoppingViewProps,
+} from "./types";
+import {
+  ItemQuantityButtons,
+  NeedItemEditDialog,
+  QuantityStepper,
+} from "./NeedItemControls";
+import { useNeedListActions } from "./useNeedListActions";
+import { CatalogProductActions } from "./CatalogProductActions";
 
 type NeededFilter = "all" | "available" | "on_list";
 
@@ -36,16 +46,33 @@ export function ShoppingPlanningView({
   items,
   stores,
   storeFilter,
+  canEdit,
 }: ShoppingViewProps) {
   const t = useTranslations("shopping");
   const tc = useTranslations("common");
+  const { remove, markBought, pending } = useNeedListActions(listId);
   const [catalogQuery, setCatalogQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
   const [neededFilter, setNeededFilter] = useState<NeededFilter>("all");
   const [mobileTab, setMobileTab] = useState<"need" | "browse">("browse");
   const [storeManageOpen, setStoreManageOpen] = useState(false);
   const [editing, setEditing] = useState<CatalogProduct | null>(null);
+  const [editingItem, setEditingItem] = useState<ShoppingNeededItem | null>(null);
   const [categoriesOpen, setCategoriesOpen] = useState(false);
+  const [addQty, setAddQty] = useState(1);
+
+  const { searchName, typedCount } = resolveQuickAdd(catalogQuery, catalog);
+
+  function onQueryChange(value: string) {
+    setCatalogQuery(value);
+    const next = resolveQuickAdd(value, catalog);
+    if (next.typedCount !== null) setAddQty(next.typedCount);
+  }
+
+  function afterAdd() {
+    setAddQty(1);
+    if (typedCount !== null) setCatalogQuery("");
+  }
 
   const categories = useMemo(() => {
     const set = new Set<string>();
@@ -58,7 +85,7 @@ export function ShoppingPlanningView({
   }, [catalog]);
 
   const filteredCatalog = useMemo(() => {
-    const q = catalogQuery.trim().toLowerCase();
+    const q = searchName.toLowerCase();
     return catalog.filter((p) => {
       if (categoryFilter && (p.category?.trim() ?? "") !== categoryFilter) {
         return false;
@@ -71,13 +98,13 @@ export function ShoppingPlanningView({
         (p.category?.toLowerCase().includes(q) ?? false)
       );
     });
-  }, [catalog, catalogQuery, categoryFilter, neededFilter]);
+  }, [catalog, searchName, categoryFilter, neededFilter]);
 
-  const qTrim = catalogQuery.trim();
+  const qTrim = searchName;
   const hasExact = catalog.some(
     (p) => p.name.toLowerCase() === qTrim.toLowerCase(),
   );
-  const showCreateRow = qTrim.length > 0 && !hasExact;
+  const showCreateRow = canEdit && qTrim.length > 0 && !hasExact;
   const filtersActive =
     !!catalogQuery.trim() || categoryFilter !== null || neededFilter !== "all";
 
@@ -98,15 +125,37 @@ export function ShoppingPlanningView({
           {s.name}
         </a>
       ))}
-      <button
-        type="button"
-        className="text-xs text-muted-foreground underline"
-        onClick={() => setStoreManageOpen((o) => !o)}
-      >
-        {storeManageOpen ? t("hideStores") : t("stores")}
-      </button>
+      {canEdit && (
+        <button
+          type="button"
+          className="text-xs text-muted-foreground underline"
+          onClick={() => setStoreManageOpen((o) => !o)}
+        >
+          {storeManageOpen ? t("hideStores") : t("stores")}
+        </button>
+      )}
     </div>
   );
+
+  function needItemLabel(item: ShoppingNeededItem, showQuantity: boolean) {
+    return (
+      <span className="min-w-0">
+        <span className="block truncate text-sm font-medium">
+          {item.name}
+          {showQuantity && item.quantity !== 1 && (
+            <span className="text-muted-foreground"> ×{item.quantity}</span>
+          )}
+        </span>
+        {(item.autoAdded || item.store || item.tags.length > 0) && (
+          <span className="block truncate text-xs text-muted-foreground">
+            {item.autoAdded && t("autoAdded")}
+            {item.store && ` @ ${item.store.name}`}
+            {item.tags.length > 0 && ` · ${item.tags.join(", ")}`}
+          </span>
+        )}
+      </span>
+    );
+  }
 
   const needPanel = (
     <section className="flex min-h-0 flex-1 flex-col">
@@ -151,44 +200,47 @@ export function ShoppingPlanningView({
                 key={item.id}
                 className="flex items-center justify-between gap-2 py-2.5"
               >
-                <FormAction
-                  action={markItemBought}
-                  actionName="markItemBought"
-                  className="min-w-0 flex-1"
-                >
-                  <input type="hidden" name="id" value={item.id} />
+                {canEdit ? (
                   <button
-                    type="submit"
-                    className="flex w-full items-center gap-3 text-left"
+                    type="button"
+                    className="flex min-w-0 flex-1 items-center gap-3 text-left"
                     aria-label={t("markBought")}
+                    disabled={pending}
+                    onClick={() => markBought(item)}
                   >
                     <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 text-xs border-border" />
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-medium">
-                        {item.name}
-                        {item.quantity !== 1 && (
-                          <span className="text-muted-foreground"> ×{item.quantity}</span>
-                        )}
-                      </span>
-                      {(item.autoAdded || item.store || item.tags.length > 0) && (
-                        <span className="block truncate text-xs text-muted-foreground">
-                          {item.autoAdded && t("autoAdded")}
-                          {item.store && ` @ ${item.store.name}`}
-                          {item.tags.length > 0 && ` · ${item.tags.join(", ")}`}
-                        </span>
-                      )}
-                    </span>
+                    {needItemLabel(item, false)}
                   </button>
-                </FormAction>
-                <FormAction
-                  action={removeShoppingItem}
-                  actionName="removeShoppingItem"
-                >
-                  <input type="hidden" name="id" value={item.id} />
-                  <Button type="submit" variant="ghost" size="sm" className="text-muted-foreground">
-                    {tc("remove")}
-                  </Button>
-                </FormAction>
+                ) : (
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    {needItemLabel(item, true)}
+                  </div>
+                )}
+                {canEdit && (
+                  <>
+                    <ItemQuantityButtons item={item} />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-8 w-8 shrink-0 p-0 text-muted-foreground"
+                      aria-label={t("editItem", { name: item.name })}
+                      onClick={() => setEditingItem(item)}
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="text-muted-foreground"
+                      disabled={pending}
+                      onClick={() => remove(item)}
+                    >
+                      {tc("remove")}
+                    </Button>
+                  </>
+                )}
               </li>
             ))}
           </ul>
@@ -203,7 +255,7 @@ export function ShoppingPlanningView({
         key={p.id}
         className={`flex items-center gap-1 px-1 py-2${p.needed ? "opacity-60" : ""}`}
       >
-        {p.needed ? (
+        {p.needed || !canEdit ? (
           <div className="flex min-w-0 flex-1 items-center justify-between px-2 py-1.5">
             <div className="min-w-0">
               <p className="truncate text-sm">{p.name}</p>
@@ -211,16 +263,18 @@ export function ShoppingPlanningView({
                 <p className="truncate text-xs text-muted-foreground">{p.category}</p>
               )}
             </div>
-            <span className="text-xs text-primary">{t("onList")}</span>
+            {p.needed && <span className="text-xs text-primary">{t("onList")}</span>}
           </div>
         ) : (
           <FormAction
             action={markProductNeededAction}
             actionName="markProductNeeded"
             className="min-w-0 flex-1"
+            onSuccess={afterAdd}
           >
             <input type="hidden" name="listId" value={listId} />
             <input type="hidden" name="productId" value={p.id} />
+            <input type="hidden" name="quantity" value={addQty} />
             <button
               type="submit"
               className="flex w-full items-center justify-between px-2 py-1.5 text-left hover:bg-muted"
@@ -233,20 +287,24 @@ export function ShoppingPlanningView({
                   </span>
                 )}
               </span>
-              <span className="shrink-0 text-xs text-primary">{t("need")}</span>
+              <span className="shrink-0 text-xs text-primary">
+                {addQty > 1 ? t("needCount", { count: addQty }) : t("need")}
+              </span>
             </button>
           </FormAction>
         )}
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="h-8 w-8 shrink-0 p-0 text-muted-foreground"
-          aria-label={t("editProduct")}
-          onClick={() => setEditing(p)}
-        >
-          <Pencil className="h-3.5 w-3.5" />
-        </Button>
+        {canEdit && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-8 w-8 shrink-0 p-0 text-muted-foreground"
+            aria-label={t("editProduct")}
+            onClick={() => setEditing(p)}
+          >
+            <Pencil className="h-3.5 w-3.5" />
+          </Button>
+        )}
       </li>
     );
   }
@@ -261,13 +319,15 @@ export function ShoppingPlanningView({
         </span>
       </div>
 
-      <Input
-        placeholder={t("searchProducts")}
-        value={catalogQuery}
-        onChange={(e) => setCatalogQuery(e.target.value)}
-        className="mb-3"
-        autoComplete="off"
-      />
+      <div className="mb-3 flex items-center gap-2">
+        <Input
+          placeholder={t("searchProducts")}
+          value={catalogQuery}
+          onChange={(e) => onQueryChange(e.target.value)}
+          autoComplete="off"
+        />
+        {canEdit && <QuantityStepper value={addQty} onChange={setAddQty} />}
+      </div>
 
       <div className="flex flex-wrap gap-1">
         {(
@@ -294,6 +354,7 @@ export function ShoppingPlanningView({
             variant="ghost"
             onClick={() => {
               setCatalogQuery("");
+              setAddQty(1);
               setCategoryFilter(null);
               setNeededFilter("all");
             }}
@@ -364,16 +425,21 @@ export function ShoppingPlanningView({
               <FormAction
                 action={addShoppingItem}
                 actionName="addShoppingItem"
-                onSuccess={() => setCatalogQuery("")}
+                onSuccess={() => {
+                  setCatalogQuery("");
+                  setAddQty(1);
+                }}
               >
                 <input type="hidden" name="listId" value={listId} />
                 <input type="hidden" name="name" value={qTrim} />
-                <input type="hidden" name="quantity" value="1" />
+                <input type="hidden" name="quantity" value={addQty} />
                 <button
                   type="submit"
                   className="flex w-full items-center gap-2 px-2 py-2.5 text-left text-sm text-primary hover:bg-primary/10"
                 >
-                  {t("addNamed", { name: qTrim })}
+                  {addQty > 1
+                    ? t("addNamedCount", { name: qTrim, count: addQty })
+                    : t("addNamed", { name: qTrim })}
                 </button>
               </FormAction>
             </li>
@@ -473,8 +539,22 @@ export function ShoppingPlanningView({
               </div>
             </FormAction>
           )}
+          {editing && (
+            <CatalogProductActions
+              key={editing.id}
+              product={editing}
+              catalog={catalog}
+              onDone={() => setEditing(null)}
+            />
+          )}
         </DialogContent>
       </Dialog>
+
+      <NeedItemEditDialog
+        item={editingItem}
+        stores={stores}
+        onClose={() => setEditingItem(null)}
+      />
     </div>
   );
 }

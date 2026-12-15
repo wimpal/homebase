@@ -4,6 +4,7 @@ import { requireModule } from "@/core/modules/guard";
 import { ModuleId } from "@prisma/client";
 import { getCatalog, getShoppingLists, getStores } from "@/modules/shopping/actions";
 import { ShoppingClient } from "./ShoppingClient";
+import { ToastProvider } from "@/components/ui/toast";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { getTranslations } from "next-intl/server";
@@ -13,7 +14,7 @@ export default async function ShoppingPage({
 }: {
   searchParams: Promise<{ store?: string; mode?: string }>;
 }) {
-  const { householdId } = await requireHousehold();
+  const { householdId, role } = await requireHousehold();
   await requireModule(householdId, ModuleId.SHOPPING);
   const { store: storeFilter } = await searchParams;
   const [lists, stores, catalog] = await Promise.all([
@@ -42,14 +43,17 @@ export default async function ShoppingPage({
 
   return (
     <Suspense fallback={<PageSkeleton label={tUi("label")} />}>
-      <ShoppingClient
-        listId={list.id}
-        listName={list.name}
-        catalog={catalog}
-        items={items}
-        stores={stores}
-        storeFilter={storeFilter}
-      />
+      <ToastProvider>
+        <ShoppingClient
+          listId={list.id}
+          listName={list.name}
+          catalog={catalog}
+          items={items}
+          stores={stores}
+          storeFilter={storeFilter}
+          canEdit={role !== "GUEST"}
+        />
+      </ToastProvider>
     </Suspense>
   );
 }

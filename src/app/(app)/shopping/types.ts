@@ -1,4 +1,5 @@
 import type { CatalogProduct } from "@/domain/shopping";
+import { parseQuickAdd } from "@/domain/shopping/quantity";
 
 export interface ShoppingStore {
   id: string;
@@ -7,12 +8,34 @@ export interface ShoppingStore {
 
 export interface ShoppingNeededItem {
   id: string;
+  productId: string;
   name: string;
   quantity: number;
   checked: boolean;
   autoAdded: boolean;
   tags: string[];
+  storeId: string | null;
   store: { name: string } | null;
+}
+
+/**
+ * What a search box means for adding (T-165). A full exact product name wins
+ * ("Bier 0.0"); otherwise "3 melk" searches "melk" with a typed count of 3.
+ */
+export function resolveQuickAdd(
+  query: string,
+  catalog: CatalogProduct[],
+): { searchName: string; typedCount: number | null } {
+  const trimmed = query.trim();
+  const lower = trimmed.toLowerCase();
+  if (!trimmed || catalog.some((p) => p.name.toLowerCase() === lower)) {
+    return { searchName: trimmed, typedCount: null };
+  }
+  const parsed = parseQuickAdd(trimmed);
+  return {
+    searchName: parsed.name,
+    typedCount: parsed.quantity > 1 || parsed.name !== trimmed ? parsed.quantity : null,
+  };
 }
 
 export interface ShoppingViewProps {
@@ -22,6 +45,8 @@ export interface ShoppingViewProps {
   items: ShoppingNeededItem[];
   stores: ShoppingStore[];
   storeFilter?: string;
+  /** False for GUEST: list is read-only, no write controls render. */
+  canEdit: boolean;
 }
 
 export function shoppingHref(opts: {

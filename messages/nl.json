@@ -429,7 +429,25 @@
     "finishTrip": "Trip afronden",
     "tripProgress": "{needed} nodig · {bought} gekocht",
     "editProduct": "Product bewerken",
-    "categoryPlaceholder": "bijv. Zuivel"
+    "categoryPlaceholder": "bijv. Zuivel",
+    "quantityFor": "Aantal om toe te voegen",
+    "decrease": "Minder",
+    "increase": "Meer",
+    "decreaseNamed": "Eén {name} minder",
+    "increaseNamed": "Eén {name} meer",
+    "editItem": "{name} bewerken",
+    "needCount": "Nodig ×{count}",
+    "addNamedCount": "“{name}” ×{count} toevoegen",
+    "removedNamed": "{name} verwijderd",
+    "boughtNamed": "{name} gekocht",
+    "undo": "Ongedaan maken",
+    "deleteProduct": "Product verwijderen",
+    "confirmDeleteProductNamed": "“{name}” uit de catalogus verwijderen? Dit kan niet ongedaan worden gemaakt.",
+    "mergeInto": "Samenvoegen met ander product",
+    "mergeHint": "Voor dubbele producten zoals “melk halfvol” en “Halfvolle melk”. Voorraad, barcodes, aankoopgeschiedenis, receptkoppelingen en het lijstitem gaan naar het product dat je kiest; daarna wordt dit product verwijderd.",
+    "mergeSearch": "Zoek het product dat blijft",
+    "mergeNoMatches": "Geen ander product gevonden.",
+    "confirmMerge": "“{source}” samenvoegen met “{target}”? “{source}” wordt verwijderd. Dit kan niet ongedaan worden gemaakt."
   },
   "inventory": {
     "title": "Voorraad",
@@ -1160,6 +1178,21 @@
         "title": "Boodschappenitem kon niet worden bijgewerkt",
         "why": "Dat boodschappenitem bestaat niet meer.",
         "fix": "Vernieuw de boodschappenlijst en probeer opnieuw."
+      },
+      "shopping_item_bought": {
+        "title": "Item kon niet worden bijgewerkt",
+        "why": "Dit item is al gekocht.",
+        "fix": "Markeer het eerst opnieuw als nodig en pas het dan aan."
+      },
+      "store_not_found": {
+        "title": "Winkel niet gevonden",
+        "why": "Die winkel bestaat niet meer.",
+        "fix": "Vernieuw de pagina en kies een bestaande winkel."
+      },
+      "product_merge_same": {
+        "title": "Kon producten niet samenvoegen",
+        "why": "Je koos hetzelfde product twee keer.",
+        "fix": "Kies een ander product om mee samen te voegen."
       },
       "title_required": {
         "title": "Titel verplicht",

@@ -25,9 +25,11 @@ export async function upsertSlot(
   });
 
   if (existing) {
-    const newQty = input.addQuantity
-      ? existing.quantity + quantity
-      : quantity;
+    // A bought (checked) slot's quantity is last trip's; never add onto it.
+    const newQty =
+      input.addQuantity && !existing.checked
+        ? existing.quantity + quantity
+        : quantity;
 
     return prisma.shoppingItem.update({
       where: { id: existing.id },

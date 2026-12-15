@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
-import { Plus } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ConfirmFormAction } from "@/components/ui/confirm-form-action";
@@ -21,7 +21,6 @@ import {
   createStore,
   markItemBought,
   markProductNeededAction,
-  removeShoppingItem,
   deleteStore,
   unmarkItemBought,
 } from "@/modules/shopping/actions";
@@ -33,10 +32,13 @@ import {
   writeTripBought,
 } from "./trip-storage";
 import {
+  resolveQuickAdd,
   shoppingHref,
   type ShoppingNeededItem,
   type ShoppingViewProps,
 } from "./types";
+import { NeedItemEditDialog, QuantityStepper } from "./NeedItemControls";
+import { useNeedListActions } from "./useNeedListActions";
 
 export function ShoppingTripView({
   listId,
@@ -45,10 +47,12 @@ export function ShoppingTripView({
   items,
   stores,
   storeFilter,
+  canEdit,
 }: ShoppingViewProps) {
   const t = useTranslations("shopping");
   const tc = useTranslations("common");
   const tu = useTranslations("ui.loading");
+  const { remove, pending: removing } = useNeedListActions(listId);
   const { handleActionResult } = useFormError();
   const [, startTransition] = useTransition();
   const [open, setOpen] = useState(false);
@@ -59,6 +63,8 @@ export function ShoppingTripView({
   );
   const [hydrated, setHydrated] = useState(false);
   const [pendingIds, setPendingIds] = useState<Set<string>>(() => new Set());
+  const [addQty, setAddQty] = useState(1);
+  const [editingItem, setEditingItem] = useState<ShoppingNeededItem | null>(null);
 
   useEffect(() => {
     setTripBought(readTripBought(listId));
@@ -90,8 +96,16 @@ export function ShoppingTripView({
 
   const boughtCount = displayItems.filter((i) => i.checked).length;
 
+  const { searchName } = resolveQuickAdd(query, catalog);
+
+  function onQueryChange(value: string) {
+    setQuery(value);
+    const next = resolveQuickAdd(value, catalog);
+    if (next.typedCount !== null) setAddQty(next.typedCount);
+  }
+
   const matches = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = searchName.toLowerCase();
     if (!q) return catalog.slice(0, 40);
     return catalog
       .filter(
@@ -100,9 +114,9 @@ export function ShoppingTripView({
           (p.category?.toLowerCase().includes(q) ?? false),
       )
       .slice(0, 40);
-  }, [catalog, query]);
+  }, [catalog, searchName]);
 
-  const qTrim = query.trim();
+  const qTrim = searchName;
   const hasExact = catalog.some(
     (p) => p.name.toLowerCase() === qTrim.toLowerCase(),
   );
@@ -111,6 +125,7 @@ export function ShoppingTripView({
   function closeAdd() {
     setOpen(false);
     setQuery("");
+    setAddQty(1);
   }
 
   function refreshTripBought() {
@@ -208,13 +223,15 @@ export function ShoppingTripView({
             {s.name}
           </a>
         ))}
-        <button
-          type="button"
-          className="text-xs text-muted-foreground underline"
-          onClick={() => setStoreManageOpen((o) => !o)}
-        >
-          {storeManageOpen ? t("hideStores") : t("stores")}
-        </button>
+        {canEdit && (
+          <button
+            type="button"
+            className="text-xs text-muted-foreground underline"
+            onClick={() => setStoreManageOpen((o) => !o)}
+          >
+            {storeManageOpen ? t("hideStores") : t("stores")}
+          </button>
+        )}
       </div>
 
       {storeManageOpen && (
@@ -262,7 +279,7 @@ export function ShoppingTripView({
               {item.checked ? (
                 <button
                   type="button"
-                  disabled={pendingIds.has(item.id)}
+                  disabled={!canEdit || pendingIds.has(item.id)}
                   onClick={() => unbuyItem(item)}
                   className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-3 text-left"
                   aria-label={t("markNeededAgain")}
@@ -286,7 +303,7 @@ export function ShoppingTripView({
                 <>
                   <button
                     type="button"
-                    disabled={pendingIds.has(item.id)}
+                    disabled={!canEdit || pendingIds.has(item.id)}
                     onClick={() => buyItem(item)}
                     className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-3 text-left"
                     aria-label={t("markBought")}
@@ -316,20 +333,30 @@ export function ShoppingTripView({
                       )}
                     </span>
                   </button>
-                  <FormAction
-                    action={removeShoppingItem}
-                    actionName="removeShoppingItem"
-                  >
-                    <input type="hidden" name="id" value={item.id} />
-                    <Button
-                      type="submit"
-                      variant="ghost"
-                      size="sm"
-                      className="opacity-40 group-hover:opacity-100"
-                    >
-                      {tc("remove")}
-                    </Button>
-                  </FormAction>
+                  {canEdit && (
+                    <>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-9 w-9 shrink-0 p-0 text-muted-foreground"
+                        aria-label={t("editItem", { name: item.name })}
+                        onClick={() => setEditingItem(item)}
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="opacity-40 group-hover:opacity-100"
+                        disabled={removing}
+                        onClick={() => remove(item)}
+                      >
+                        {tc("remove")}
+                      </Button>
+                    </>
+                  )}
                 </>
               )}
             </li>
@@ -337,34 +364,42 @@ export function ShoppingTripView({
         </ul>
       )}
 
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="fixed bottom-6 right-6 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg hover:bg-primary/90 lg:right-[max(1.5rem,calc(50%-14rem))]"
-        aria-label={t("addItem")}
-      >
-        <Plus className="h-7 w-7" />
-      </button>
+      {canEdit && (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="fixed bottom-6 right-6 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg hover:bg-primary/90 lg:right-[max(1.5rem,calc(50%-14rem))]"
+          aria-label={t("addItem")}
+        >
+          <Plus className="h-7 w-7" />
+        </button>
+      )}
 
       <Dialog
         open={open}
         onOpenChange={(v) => {
           setOpen(v);
-          if (!v) setQuery("");
+          if (!v) {
+            setQuery("");
+            setAddQty(1);
+          }
         }}
       >
         <DialogContent className="flex max-h-[85vh] flex-col gap-3 overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{t("addItem")}</DialogTitle>
           </DialogHeader>
-          <Input
-            placeholder={t("searchOrType")}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            autoFocus
-            autoComplete="off"
-            className="h-11"
-          />
+          <div className="flex items-center gap-2">
+            <Input
+              placeholder={t("searchOrType")}
+              value={query}
+              onChange={(e) => onQueryChange(e.target.value)}
+              autoFocus
+              autoComplete="off"
+              className="h-11"
+            />
+            <QuantityStepper value={addQty} onChange={setAddQty} />
+          </div>
           <div className="min-h-0 flex-1 overflow-y-auto">
             <ul className="divide-y divide-border">
               {showCreate && (
@@ -376,12 +411,14 @@ export function ShoppingTripView({
                   >
                     <input type="hidden" name="listId" value={listId} />
                     <input type="hidden" name="name" value={qTrim} />
-                    <input type="hidden" name="quantity" value="1" />
+                    <input type="hidden" name="quantity" value={addQty} />
                     <button
                       type="submit"
                       className="w-full px-2 py-3 text-left text-sm font-medium text-primary hover:bg-primary/10"
                     >
-                      {t("addNamed", { name: qTrim })}
+                      {addQty > 1
+                        ? t("addNamedCount", { name: qTrim, count: addQty })
+                        : t("addNamed", { name: qTrim })}
                     </button>
                   </FormAction>
                 </li>
@@ -411,6 +448,7 @@ export function ShoppingTripView({
                     >
                       <input type="hidden" name="listId" value={listId} />
                       <input type="hidden" name="productId" value={p.id} />
+                      <input type="hidden" name="quantity" value={addQty} />
                       <button
                         type="submit"
                         className="flex w-full items-center justify-between px-2 py-3 text-left hover:bg-muted"
@@ -426,7 +464,7 @@ export function ShoppingTripView({
                           )}
                         </span>
                         <span className="text-xs text-primary">
-                          {t("need")}
+                          {addQty > 1 ? t("needCount", { count: addQty }) : t("need")}
                         </span>
                       </button>
                     </FormAction>
@@ -437,6 +475,12 @@ export function ShoppingTripView({
           </div>
         </DialogContent>
       </Dialog>
+
+      <NeedItemEditDialog
+        item={editingItem}
+        stores={stores}
+        onClose={() => setEditingItem(null)}
+      />
     </div>
   );
 }

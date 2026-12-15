@@ -3,6 +3,7 @@ import { DomainError, isDomainError } from "@/domain/error";
 import { markProductNeeded } from "@/domain/shopping/mark-needed";
 import { resolvePrimaryListId } from "@/domain/shopping/primary-list";
 import { upsertProductByName } from "@/domain/shopping/product-catalog";
+import { parseRecipeShoppingQuantity } from "@/domain/shopping/quantity";
 
 export type AddRecipeToShoppingResult = {
   added: string[];
@@ -10,12 +11,12 @@ export type AddRecipeToShoppingResult = {
   errors: string[];
 };
 
-/** Leading integer from free-text quantity; default 1. */
+/**
+ * Need-list count from a free-text recipe quantity. Counts only ("3",
+ * "2 blikken"); measures ("500 g", "2 el") become 1. See shopping/quantity.ts.
+ */
 export function parseShoppingQuantity(quantity: string): number {
-  const match = quantity.trim().match(/^(\d+)/);
-  if (!match) return 1;
-  const n = parseInt(match[1], 10);
-  return Number.isFinite(n) && n >= 1 ? n : 1;
+  return parseRecipeShoppingQuantity(quantity);
 }
 
 /**

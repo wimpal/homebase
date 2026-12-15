@@ -10,6 +10,11 @@ import {
   markShoppingItemBought,
   unmarkShoppingItemBought,
   updateCatalogProduct,
+  updateShoppingItem,
+  removeShoppingItem as removeShoppingItemDomain,
+  restoreShoppingItem,
+  deleteCatalogProduct,
+  mergeCatalogProducts,
 } from "@/domain/shopping";
 import { isDomainError } from "@/domain/error";
 import {
@@ -100,6 +105,35 @@ export async function markProductNeededAction(
   return okResult();
 }
 
+/**
+ * Edit a needed entry (T-165). Only fields present in the form change:
+ * `quantity`, `storeId` ("" clears), `tags` (comma-separated).
+ */
+export async function updateShoppingItemAction(
+  formData: FormData,
+): Promise<ActionResult> {
+  const { householdId } = await requireMutationAccess(ModuleId.SHOPPING);
+  const id = (formData.get("id") as string) || "";
+
+  const quantityRaw = formData.get("quantity");
+  const storeRaw = formData.get("storeId");
+  const tagsRaw = formData.get("tags");
+
+  const result = await updateShoppingItem(householdId, {
+    id,
+    ...(quantityRaw !== null ? { quantity: Number(quantityRaw) } : {}),
+    ...(storeRaw !== null
+      ? { store_id: storeRaw === "" ? null : String(storeRaw) }
+      : {}),
+    ...(tagsRaw !== null ? { tags: String(tagsRaw).split(",") } : {}),
+  });
+  if (isDomainError(result)) {
+    return fromDomainError(result);
+  }
+  revalidatePath("/shopping");
+  return okResult();
+}
+
 export async function markItemBought(
   formData: FormData,
 ): Promise<ActionResult> {
@@ -162,6 +196,39 @@ export async function updateCatalogProductAction(
   return okResult();
 }
 
+/** Delete a catalog product from Shopping (T-167). Works with Inventory off. */
+export async function deleteCatalogProductAction(
+  formData: FormData,
+): Promise<ActionResult> {
+  const { householdId } = await requireMutationAccess(ModuleId.SHOPPING);
+  const id = (formData.get("id") as string) || "";
+  const result = await deleteCatalogProduct(householdId, id);
+  if (isDomainError(result)) {
+    return fromDomainError(result);
+  }
+  revalidatePath("/shopping");
+  revalidatePath("/inventory");
+  return okResult();
+}
+
+/** Fold a duplicate product into another (T-167). */
+export async function mergeCatalogProductsAction(
+  formData: FormData,
+): Promise<ActionResult> {
+  const { householdId } = await requireMutationAccess(ModuleId.SHOPPING);
+  const result = await mergeCatalogProducts(householdId, {
+    sourceId: (formData.get("sourceId") as string) || "",
+    targetId: (formData.get("targetId") as string) || "",
+  });
+  if (isDomainError(result)) {
+    return fromDomainError(result);
+  }
+  revalidatePath("/shopping");
+  revalidatePath("/inventory");
+  revalidatePath("/recipes");
+  return okResult();
+}
+
 export async function createStore(formData: FormData) {
   const { householdId } = await requireMutationAccess(ModuleId.SHOPPING);
   const name = formData.get("name") as string;
@@ -175,13 +242,38 @@ export async function removeShoppingItem(
   const { householdId } = await requireMutationAccess(ModuleId.SHOPPING);
   const id = formData.get("id") as string;
   if (!id) return okResult();
-  const item = await prisma.shoppingItem.findFirst({
-    where: { id, shoppingList: { householdId }, checked: false },
-  });
-  if (!item) {
-    return failResult("Shopping item not found", "shopping_item_not_found");
+  const result = await removeShoppingItemDomain(householdId, id);
+  if (isDomainError(result)) {
+    return fromDomainError(result);
   }
-  await prisma.shoppingItem.delete({ where: { id } });
+  revalidatePath("/shopping");
+  return okResult();
+}
+
+/** Undo a remove (T-166): put the entry back from its snapshot. */
+export async function restoreShoppingItemAction(
+  formData: FormData,
+): Promise<ActionResult> {
+  const { householdId } = await requireMutationAccess(ModuleId.SHOPPING);
+  const listId = (formData.get("listId") as string) || "";
+  const productId = (formData.get("productId") as string) || "";
+  const storeId = (formData.get("storeId") as string) || null;
+  await assertShoppingList(householdId, listId);
+
+  const result = await restoreShoppingItem(householdId, {
+    shopping_list_id: listId,
+    product_id: productId,
+    quantity: Number(formData.get("quantity") || "1"),
+    store_id: storeId,
+    tags: String(formData.get("tags") ?? "")
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean),
+    auto_added: formData.get("autoAdded") === "true",
+  });
+  if (isDomainError(result)) {
+    return fromDomainError(result);
+  }
   revalidatePath("/shopping");
   return okResult();
 }

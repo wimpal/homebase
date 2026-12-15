@@ -21,6 +21,16 @@ export async function markProductNeeded(
   householdId: string,
   input: MarkNeededInput,
 ): Promise<ShoppingListItem | DomainError> {
+  if (
+    input.quantity !== undefined &&
+    (!Number.isFinite(input.quantity) || input.quantity < 1)
+  ) {
+    return DomainError.invalidInput(
+      "quantity must be a positive number.",
+      "quantity_not_positive",
+    );
+  }
+
   let productId = input.productId;
   let productName: string;
 

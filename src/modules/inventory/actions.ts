@@ -4,7 +4,7 @@ import { prisma } from "@/core/db";
 import { requireHousehold, requireMutationAccess } from "@/core/auth/session";
 import { assertLocation, assertProduct } from "@/core/tenancy/assertHouseholdResource";
 import { listInventory } from "@/domain/inventory";
-import { canDeleteProduct, findProductByNameCi } from "@/domain/shopping";
+import { deleteCatalogProduct, findProductByNameCi } from "@/domain/shopping";
 import { isDomainError } from "@/domain/error";
 import {
   type ActionResult,
@@ -135,11 +135,10 @@ export async function deleteProduct(formData: FormData): Promise<ActionResult> {
   const { householdId } = await requireMutationAccess(ModuleId.INVENTORY);
   const id = formData.get("id") as string;
   if (!id) return okResult();
-  const allowed = await canDeleteProduct(householdId, id);
-  if (isDomainError(allowed)) {
-    return fromDomainError(allowed);
+  const result = await deleteCatalogProduct(householdId, id);
+  if (isDomainError(result)) {
+    return fromDomainError(result);
   }
-  await prisma.product.delete({ where: { id } });
   revalidatePath("/inventory");
   revalidatePath("/shopping");
   return okResult();
