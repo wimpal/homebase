@@ -859,7 +859,12 @@
   },
   "mealPlan": {
     "title": "Maaltijdplan",
-    "subtitle": "Avondeten voor deze week",
+    "subtitle": "Avondeten per week",
+    "weekNav": "Week kiezen",
+    "prevWeek": "Vorige week",
+    "nextWeek": "Volgende week",
+    "thisWeek": "Deze week",
+    "today": "Vandaag",
     "surprise": "Verras me",
     "surpriseResult": "{count} lege dagen gevuld",
     "surpriseNone": "Geen lege dagen of geen recepten",

@@ -859,7 +859,12 @@
   },
   "mealPlan": {
     "title": "Meal plan",
-    "subtitle": "Dinners for this week",
+    "subtitle": "Dinners by week",
+    "weekNav": "Choose week",
+    "prevWeek": "Previous week",
+    "nextWeek": "Next week",
+    "thisWeek": "This week",
+    "today": "Today",
     "surprise": "Surprise",
     "surpriseResult": "Filled {count} empty days",
     "surpriseNone": "No empty days or no recipes",

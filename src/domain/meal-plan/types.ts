@@ -18,6 +18,11 @@ export interface MealPlanDto {
   weekStart: string;
   /** `YYYY-MM-DD` of the Sunday this view ends at. */
   weekEnd: string;
+  /** Monday of the week before / after this one, for navigation. */
+  prevWeekStart: string;
+  nextWeekStart: string;
+  /** Household-local `YYYY-MM-DD` today. */
+  today: string;
   /** Exactly seven entries, Monday through Sunday. */
   days: MealPlanDayDto[];
   /** Household recipe library, alphabetical — picker options. */

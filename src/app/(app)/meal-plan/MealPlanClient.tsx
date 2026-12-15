@@ -21,8 +21,16 @@ import {
   clearWeekAction,
   randomFillAction,
 } from "@/modules/meal-plan/actions";
-import { CalendarX, Shuffle, ShoppingCart, Trash2 } from "lucide-react";
+import {
+  CalendarX,
+  ChevronLeft,
+  ChevronRight,
+  Shuffle,
+  ShoppingCart,
+  Trash2,
+} from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 
 /** UTC midnight so a `YYYY-MM-DD` key never shifts across the locale's day. */
@@ -68,7 +76,9 @@ export function MealPlanClient({
     canMutate && emptyDays > 0 && data.recipes.length > 0 && !surprisePending;
   const canAddToShopping = canMutate && plannedDays > 0 && !shoppingPending;
 
-  const weekLabel = `${shortDate.format(dayDate(data.weekStart))} – ${shortDate.format(dayDate(data.weekEnd))}`;
+  const isCurrentWeek =
+    data.today >= data.weekStart && data.today <= data.weekEnd;
+  const weekLabel =`${shortDate.format(dayDate(data.weekStart))} – ${shortDate.format(dayDate(data.weekEnd))}`;
 
   function onSurprise() {
     setSurpriseFeedback(null);
@@ -108,12 +118,42 @@ export function MealPlanClient({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">{t("title")}</h1>
-        <p className="text-muted-foreground">{t("subtitle")}</p>
-        <p className="mt-1 text-sm font-medium text-foreground">
-          {weekLabel}
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">{t("title")}</h1>
+          <p className="text-muted-foreground">{t("subtitle")}</p>
+          <p className="mt-1 text-sm font-medium text-foreground">
+            {weekLabel}
+          </p>
+        </div>
+        <nav className="flex items-center gap-2" aria-label={t("weekNav")}>
+          <Button asChild variant="outline" size="sm">
+            <Link
+              href={`/meal-plan?week=${data.prevWeekStart}`}
+              aria-label={t("prevWeek")}
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </Link>
+          </Button>
+          <Button
+            asChild
+            variant="outline"
+            size="sm"
+            className={isCurrentWeek ? "invisible" : undefined}
+          >
+            <Link href="/meal-plan" tabIndex={isCurrentWeek ? -1 : undefined}>
+              {t("thisWeek")}
+            </Link>
+          </Button>
+          <Button asChild variant="outline" size="sm">
+            <Link
+              href={`/meal-plan?week=${data.nextWeekStart}`}
+              aria-label={t("nextWeek")}
+            >
+              <ChevronRight className="h-4 w-4" />
+            </Link>
+          </Button>
+        </nav>
       </div>
 
       {canMutate && (
@@ -185,6 +225,8 @@ export function MealPlanClient({
             day={day}
             recipes={data.recipes}
             canMutate={canMutate}
+            isToday={day.date === data.today}
+            todayLabel={t("today")}
             weekdayLabel={weekday.format(dayDate(day.date))}
             assignLabel={day.recipeId ? t("change") : t("assign")}
             emptyLabel={t("emptySlot")}
@@ -201,6 +243,8 @@ function DayCard({
   day,
   recipes,
   canMutate,
+  isToday,
+  todayLabel,
   weekdayLabel,
   assignLabel,
   emptyLabel,
@@ -210,6 +254,8 @@ function DayCard({
   day: MealPlanDayDto;
   recipes: MealPlanDto["recipes"];
   canMutate: boolean;
+  isToday: boolean;
+  todayLabel: string;
   weekdayLabel: string;
   assignLabel: string;
   emptyLabel: string;
@@ -222,10 +268,20 @@ function DayCard({
   const [changed, setChanged] = useState(false);
 
   return (
-    <Card>
+    <Card
+      className={isToday ? "ring-2 ring-emerald-600" : undefined}
+      aria-current={isToday ? "date" : undefined}
+    >
       <CardHeader>
         <CardTitle className="text-base">{weekdayLabel}</CardTitle>
-        <p className="text-xs text-muted-foreground">{day.date}</p>
+        <p className="text-xs text-muted-foreground">
+          {day.date}
+          {isToday && (
+            <span className="ml-2 font-medium text-emerald-700 dark:text-emerald-400">
+              {todayLabel}
+            </span>
+          )}
+        </p>
       </CardHeader>
       <CardContent className="space-y-3">
         {day.recipeId ? (

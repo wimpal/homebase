@@ -1,4 +1,5 @@
 import { prisma } from "@/core/db";
+import { addDaysKey } from "@/lib/dates";
 import type { MealPlanDayDto, MealPlanDto } from "./types";
 import {
   columnToDateKey,
@@ -10,7 +11,7 @@ import {
 } from "./week";
 
 /**
- * Current Mon–Sun week for a household: seven day rows (recipe id / title /
+ * One Mon–Sun week for a household (default: the current one): seven day rows (recipe id / title /
  * thumbnail) plus the recipe library for the picker. An unknown `weekStartParam`
  * falls back to the household's current week.
  */
@@ -22,10 +23,9 @@ export async function getMealPlan(
     where: { id: householdId },
     select: { timezone: true },
   });
+  const today = todayKey(household?.timezone ?? "Europe/Amsterdam");
   const weekStart = weekStartKey(
-    weekStartParam && isDateKey(weekStartParam)
-      ? weekStartParam
-      : todayKey(household?.timezone ?? "Europe/Amsterdam"),
+    weekStartParam && isDateKey(weekStartParam) ? weekStartParam : today,
   );
 
   const dates = weekDateKeys(weekStart);
@@ -57,6 +57,9 @@ export async function getMealPlan(
   return {
     weekStart,
     weekEnd: dates[6],
+    prevWeekStart: addDaysKey(weekStart, -7),
+    nextWeekStart: addDaysKey(weekStart, 7),
+    today,
     days: dates.map((date) => byDate.get(date) ?? { date }),
     recipes,
   };
